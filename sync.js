@@ -40,6 +40,11 @@
 
   function updateUI() {
     const btn = $('#btn-sync');
+    $('#footer-note').textContent = s.login
+      ? `Team-Modus: Deine Änderungen werden automatisch in ${OWNER}/${REPO} gespeichert und mit allen geteilt.`
+      : enabled()
+        ? 'Nicht mit dem Team verbunden: Diese Daten sind nur in diesem Browser. Oben rechts „Team verbinden“, um die gemeinsamen Daten zu sehen.'
+        : 'Alle Daten bleiben lokal in deinem Browser. Mit „Export“ kannst du sie sichern.';
     if (!enabled()) { btn.hidden = true; return; }
     btn.hidden = false;
     btn.className = `btn ghost sync ${s.login ? statusKind : ''}`;
