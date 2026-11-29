@@ -180,3 +180,4 @@ dialog input[type="email"], dialog input[type="password"] {
 #sync-msg.ok { color: var(--ok); }
 
 [hidden] { display: none !important; }
+a { color: var(--accent); }
