@@ -63,6 +63,14 @@
   /* ---------- GitHub-API ---------- */
   class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
+  // Fehler mit Angabe des Schritts und der Antwort von GitHub
+  async function httpError(res, step) {
+    let detail = '';
+    try { detail = (await res.json()).message || ''; } catch (e) { /* keine JSON-Antwort */ }
+    return new HttpError(res.status, `${step}: GitHub antwortet mit ${res.status}${detail ? ` („${detail}“)` : ''}`);
+  }
+  let lastError = '';
+
   async function gh(path, opts = {}) {
     const res = await fetch(API + path, {
       ...opts,
@@ -78,9 +86,9 @@
     return res;
   }
 
-  async function ghJson(path, opts) {
+  async function ghJson(path, opts, step = 'Anfrage') {
     const res = await gh(path, opts);
-    if (!res.ok) throw new HttpError(res.status, `GitHub antwortet mit ${res.status}`);
+    if (!res.ok) throw await httpError(res, step);
     return res.json();
   }
 
@@ -104,7 +112,7 @@
     });
     if (res.status === 304) return s.remote; // unverändert (zählt nicht gegen das API-Limit)
     if (res.status === 404) { s.etag = null; s.sha = null; s.remote = null; return null; }
-    if (!res.ok) throw new HttpError(res.status, `GitHub antwortet mit ${res.status}`);
+    if (!res.ok) throw await httpError(res, 'Team-Daten lesen');
     const item = await res.json();
     s.etag = res.headers.get('ETag');
     s.sha = item.sha;
@@ -113,16 +121,16 @@
   }
 
   async function ensureBranch() {
-    const repo = await ghJson(`/repos/${OWNER}/${REPO}`);
+    const repo = await ghJson(`/repos/${OWNER}/${REPO}`, undefined, 'Repository lesen');
     try {
-      await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(BRANCH)}`);
+      await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(BRANCH)}`, undefined, 'Branch prüfen');
       return; // existiert schon
     } catch (e) { if (e.status !== 404) throw e; }
-    const base = await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+    const base = await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`, undefined, 'Haupt-Branch lesen');
     await ghJson(`/repos/${OWNER}/${REPO}/git/refs`, {
       method: 'POST',
       body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: base.object.sha }),
-    });
+    }, `Branch „${BRANCH}“ anlegen`);
   }
 
   // Schreibt die Daten. Gibt false zurück, wenn inzwischen jemand anderes gespeichert hat.
@@ -139,7 +147,7 @@
       res = await gh(contentsPath(), { method: 'PUT', body: JSON.stringify(body) });
     }
     if (res.status === 409 || res.status === 422) return false; // Konflikt: neu laden und zusammenführen
-    if (!res.ok) throw new HttpError(res.status, `Speichern fehlgeschlagen (${res.status})`);
+    if (!res.ok) throw await httpError(res, 'Team-Daten speichern');
     const out = await res.json();
     s.sha = out.content.sha;
     s.etag = null;
@@ -225,12 +233,17 @@
         s.etag = null; // Konflikt: jemand war schneller – neu laden und erneut zusammenführen
       }
       s.lastSync = new Date();
+      lastError = '';
       setStatus('Team synchron', 'ok');
     } catch (e) {
       console.warn('Team-Sync fehlgeschlagen:', e);
+      lastError = e.status === 403 || e.status === 404
+        ? `${e.message}\n\nMeist fehlt dem Token das Recht „Contents: Read and write“ für ${OWNER}/${REPO}. Token auf GitHub bearbeiten, Recht setzen, dann „Jetzt synchronisieren“.`
+        : e.message || String(e);
       if (e.status === 401) { setStatus('Token ungültig', 'err'); }
       else if (e.status === 403 || e.status === 404) { setStatus('Kein Zugriff', 'err'); }
       else setStatus('Offline – nur lokal', 'err');
+      if ($('#sync-dialog').open) dialogMsg(lastError, 'err');
     } finally {
       s.busy = false;
     }
@@ -247,7 +260,7 @@
   /* ---------- Verbinden / Trennen ---------- */
   async function connect(token) {
     s.token = token;
-    const user = await ghJson('/user');
+    const user = await ghJson('/user', undefined, 'Anmelden');
     let repo;
     try {
       repo = await ghJson(`/repos/${OWNER}/${REPO}`);
@@ -291,11 +304,11 @@
     updateUI();
     if (!enabled()) return;
 
-    $('#btn-sync').addEventListener('click', () => { dialogMsg(''); updateUI(); $('#sync-dialog').showModal(); });
+    $('#btn-sync').addEventListener('click', () => { dialogMsg(s.login ? lastError : '', 'err'); updateUI(); $('#sync-dialog').showModal(); });
     $('#sync-close').addEventListener('click', () => $('#sync-dialog').close());
     $('#sync-logged-out').addEventListener('submit', signIn);
     $('#sync-signout').addEventListener('click', signOut);
-    $('#sync-now').addEventListener('click', async () => { await syncNow(); updateUI(); });
+    $('#sync-now').addEventListener('click', async () => { dialogMsg('Gleiche ab …'); await syncNow(); updateUI(); dialogMsg(lastError || 'Alles synchron ✓', lastError ? 'err' : 'ok'); });
 
     const saved = ls.get(TOKEN_KEY);
     if (saved) {

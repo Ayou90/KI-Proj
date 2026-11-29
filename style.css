@@ -176,7 +176,7 @@ dialog h2 { margin: 0; }
 dialog input[type="email"], dialog input[type="password"] {
   background: var(--soft); border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; font: inherit; color: inherit;
 }
-#sync-msg.err, .small.err { color: var(--danger); }
+#sync-msg.err, .small.err { color: var(--danger); white-space: pre-line; }
 #sync-msg.ok { color: var(--ok); }
 
 [hidden] { display: none !important; }
