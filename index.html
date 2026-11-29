@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studienplaner</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1 id="greeting">Hallo!</h1>
+      <p id="today-label" class="muted"></p>
+    </div>
+    <div class="topbar-actions">
+      <button class="btn ghost" id="btn-export" title="Daten als JSON sichern">Export</button>
+      <label class="btn ghost" title="Daten aus JSON laden">Import<input type="file" id="file-import" accept="application/json" hidden></label>
+      <button class="btn ghost" id="btn-theme" title="Hell/Dunkel umschalten">◐</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <!-- Kennzahlen -->
+    <section class="card span-full stats" aria-label="Überblick">
+      <div class="stat"><span class="stat-value" id="stat-open">0</span><span class="stat-label">offene Aufgaben</span></div>
+      <div class="stat"><span class="stat-value" id="stat-overdue">0</span><span class="stat-label">überfällig</span></div>
+      <div class="stat"><span class="stat-value" id="stat-focus">0 h</span><span class="stat-label">Lernzeit diese Woche</span></div>
+      <div class="stat"><span class="stat-value" id="stat-exam">–</span><span class="stat-label" id="stat-exam-label">nächste Prüfung</span></div>
+    </section>
+
+    <!-- Heute -->
+    <section class="card" id="card-today">
+      <h2>Heute</h2>
+      <h3 class="sub">Veranstaltungen</h3>
+      <ul class="list" id="today-classes"></ul>
+      <h3 class="sub">Fällig heute &amp; überfällig</h3>
+      <ul class="list" id="today-tasks"></ul>
+    </section>
+
+    <!-- Pomodoro -->
+    <section class="card" id="card-pomodoro">
+      <h2>Fokus-Timer</h2>
+      <div class="timer">
+        <div class="timer-mode" id="timer-mode">Fokus</div>
+        <div class="timer-display" id="timer-display">25:00</div>
+        <div class="progress"><div class="progress-bar" id="timer-progress"></div></div>
+      </div>
+      <label class="field">Kurs
+        <select id="timer-course"></select>
+      </label>
+      <div class="row">
+        <button class="btn primary" id="timer-start">Start</button>
+        <button class="btn" id="timer-reset">Reset</button>
+        <button class="btn ghost" id="timer-skip">Überspringen</button>
+      </div>
+      <p class="muted small" id="timer-info">25 min Fokus · 5 min Pause · nach 4 Runden 15 min</p>
+    </section>
+
+    <!-- Lernzeit -->
+    <section class="card" id="card-focus">
+      <h2>Lernzeit diese Woche</h2>
+      <div class="goal">
+        <div class="row between"><span>Wochenziel</span><span><strong id="goal-done">0</strong> / <input type="number" id="goal-input" min="1" max="80" class="inline-num"> h</span></div>
+        <div class="progress"><div class="progress-bar" id="goal-progress"></div></div>
+      </div>
+      <ul class="bars" id="focus-bars"></ul>
+      <form class="row" id="form-focus">
+        <select id="focus-course" aria-label="Kurs"></select>
+        <input type="number" id="focus-min" min="5" step="5" placeholder="Min" aria-label="Minuten" required>
+        <button class="btn">+ eintragen</button>
+      </form>
+    </section>
+
+    <!-- Aufgaben -->
+    <section class="card span-2" id="card-tasks">
+      <div class="row between">
+        <h2>Aufgaben</h2>
+        <div class="seg" role="tablist" id="task-filter">
+          <button data-filter="open" class="active">Offen</button>
+          <button data-filter="done">Erledigt</button>
+          <button data-filter="all">Alle</button>
+        </div>
+      </div>
+      <form class="task-form" id="form-task">
+        <input type="text" id="task-title" placeholder="Neue Aufgabe, z. B. Übungsblatt 4" required>
+        <select id="task-course" aria-label="Kurs"></select>
+        <input type="date" id="task-due" aria-label="Fällig am">
+        <select id="task-prio" aria-label="Priorität">
+          <option value="2">Mittel</option>
+          <option value="3">Hoch</option>
+          <option value="1">Niedrig</option>
+        </select>
+        <button class="btn primary">Hinzufügen</button>
+      </form>
+      <ul class="list tasks" id="task-list"></ul>
+    </section>
+
+    <!-- Prüfungen -->
+    <section class="card" id="card-exams">
+      <h2>Prüfungen</h2>
+      <ul class="list" id="exam-list"></ul>
+      <form class="stack" id="form-exam">
+        <div class="row">
+          <select id="exam-course" aria-label="Kurs"></select>
+          <input type="date" id="exam-date" required aria-label="Datum">
+        </div>
+        <div class="row">
+          <input type="text" id="exam-note" placeholder="Art / Raum (optional)">
+          <button class="btn">+</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- Stundenplan -->
+    <section class="card span-full" id="card-schedule">
+      <h2>Stundenplan</h2>
+      <div class="schedule-wrap"><div class="schedule" id="schedule"></div></div>
+      <form class="task-form" id="form-slot">
+        <select id="slot-course" aria-label="Kurs"></select>
+        <select id="slot-day" aria-label="Tag">
+          <option value="0">Mo</option><option value="1">Di</option><option value="2">Mi</option>
+          <option value="3">Do</option><option value="4">Fr</option><option value="5">Sa</option>
+        </select>
+        <input type="time" id="slot-start" value="10:00" required aria-label="Beginn">
+        <input type="time" id="slot-end" value="11:30" required aria-label="Ende">
+        <input type="text" id="slot-room" placeholder="Raum / Typ">
+        <button class="btn">Termin hinzufügen</button>
+      </form>
+    </section>
+
+    <!-- Kurse -->
+    <section class="card span-full" id="card-courses">
+      <h2>Kurse</h2>
+      <ul class="chips" id="course-list"></ul>
+      <form class="row" id="form-course">
+        <input type="text" id="course-name" placeholder="Neuer Kurs, z. B. Statistik" required>
+        <input type="color" id="course-color" value="#4f7cff" aria-label="Farbe">
+        <button class="btn">Kurs anlegen</button>
+      </form>
+    </section>
+  </main>
+
+  <footer class="muted small">Alle Daten bleiben lokal in deinem Browser. Mit „Export“ kannst du sie sichern.</footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
