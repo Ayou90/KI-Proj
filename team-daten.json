@@ -1,0 +1,267 @@
+{
+ "goalHours": 15,
+ "goalU": 0,
+ "deleted": {},
+ "courses": [
+  {
+   "id": "zq5y7r4z",
+   "name": "Mathe II",
+   "color": "#4f7cff"
+  },
+  {
+   "id": "pu8w4q3w",
+   "name": "Programmierung",
+   "color": "#30a46c"
+  },
+  {
+   "id": "wd3i84oy",
+   "name": "BWL",
+   "color": "#e5484d"
+  },
+  {
+   "id": "vboawhje",
+   "name": "Englisch",
+   "color": "#a259ff"
+  },
+  {
+   "id": "6ms8573f",
+   "name": "Ki-Kurs",
+   "color": "#4f7cff"
+  },
+  {
+   "id": "1ge68qmm",
+   "name": "Spanisch",
+   "color": "#0ea5b7"
+  },
+  {
+   "id": "le9kmy1g",
+   "name": "apitst",
+   "color": "#4f7cff",
+   "u": 1795962662939
+  }
+ ],
+ "tasks": [
+  {
+   "id": "w0fla2x2",
+   "title": "Übungsblatt 5 abgeben",
+   "courseId": "zq5y7r4z",
+   "due": "2026-11-30",
+   "prio": 3,
+   "done": false
+  },
+  {
+   "id": "sen7s9c6",
+   "title": "Projekt: Login-Seite bauen",
+   "courseId": "pu8w4q3w",
+   "due": "2026-12-03",
+   "prio": 2,
+   "done": false
+  },
+  {
+   "id": "o92b7jvl",
+   "title": "Kapitel 3 zusammenfassen",
+   "courseId": "wd3i84oy",
+   "due": "2026-11-28",
+   "prio": 2,
+   "done": true
+  },
+  {
+   "id": "nwo9rp73",
+   "title": "Vokabeln Unit 6",
+   "courseId": "vboawhje",
+   "due": "2026-11-29",
+   "prio": 1,
+   "done": true
+  },
+  {
+   "id": "vcokzd4k",
+   "title": "Literatur für Hausarbeit suchen",
+   "courseId": "wd3i84oy",
+   "due": "2026-12-08",
+   "prio": 1,
+   "done": false
+  },
+  {
+   "id": "os6q7hag",
+   "title": "Vorlesung 4 nacharbeiten",
+   "courseId": "zq5y7r4z",
+   "due": "2026-11-27",
+   "prio": 2,
+   "done": true
+  },
+  {
+   "id": "rgla0wy1",
+   "title": "Praktikum Bericht schreiben",
+   "courseId": null,
+   "due": "2026-11-29",
+   "prio": 3,
+   "done": false
+  }
+ ],
+ "slots": [
+  {
+   "id": "k3rnuis6",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "08:15",
+   "end": "09:45",
+   "room": "Vorlesung · H1"
+  },
+  {
+   "id": "ihsmxuec",
+   "courseId": "pu8w4q3w",
+   "day": 0,
+   "start": "12:00",
+   "end": "13:30",
+   "room": "Labor · R204"
+  },
+  {
+   "id": "fglid5gh",
+   "courseId": "wd3i84oy",
+   "day": 1,
+   "start": "10:00",
+   "end": "11:30",
+   "room": "Vorlesung · H3"
+  },
+  {
+   "id": "9xqlcm6y",
+   "courseId": "zq5y7r4z",
+   "day": 2,
+   "start": "14:00",
+   "end": "15:30",
+   "room": "Übung · S12"
+  },
+  {
+   "id": "oomqypii",
+   "courseId": "vboawhje",
+   "day": 3,
+   "start": "09:00",
+   "end": "10:30",
+   "room": "Seminar · S05"
+  },
+  {
+   "id": "qph2tpbo",
+   "courseId": "pu8w4q3w",
+   "day": 3,
+   "start": "13:00",
+   "end": "16:00",
+   "room": "Praktikum · R204"
+  },
+  {
+   "id": "fhh3zbjz",
+   "courseId": "wd3i84oy",
+   "day": 4,
+   "start": "10:00",
+   "end": "11:30",
+   "room": "Tutorium · S08"
+  },
+  {
+   "id": "3yk58k72",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": ""
+  },
+  {
+   "id": "beqlwti9",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": ""
+  },
+  {
+   "id": "foyq1nvk",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": ""
+  },
+  {
+   "id": "3nuah2cb",
+   "courseId": "6ms8573f",
+   "day": 2,
+   "start": "16:00",
+   "end": "18:30",
+   "room": ""
+  },
+  {
+   "id": "hat0435t",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": "",
+   "u": 1795962664297
+  },
+  {
+   "id": "869z0j4a",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": "",
+   "u": 1795962665397
+  },
+  {
+   "id": "fiwpfvmn",
+   "courseId": "zq5y7r4z",
+   "day": 0,
+   "start": "10:00",
+   "end": "11:30",
+   "room": "",
+   "u": 1795962667583
+  },
+  {
+   "id": "rpnfg1yt",
+   "courseId": "le9kmy1g",
+   "day": 4,
+   "start": "12:00",
+   "end": "17:30",
+   "room": "",
+   "u": 1795962686545
+  }
+ ],
+ "exams": [
+  {
+   "id": "qtze4l5m",
+   "courseId": "zq5y7r4z",
+   "date": "2026-12-17",
+   "note": "Klausur · H1"
+  },
+  {
+   "id": "svofka2j",
+   "courseId": "wd3i84oy",
+   "date": "2026-12-24",
+   "note": "Klausur"
+  },
+  {
+   "id": "ny3rzs4q",
+   "courseId": "vboawhje",
+   "date": "2026-12-31",
+   "note": "Mündlich"
+  }
+ ],
+ "focus": [
+  {
+   "id": "1leq980f",
+   "courseId": "zq5y7r4z",
+   "date": "2026-11-23",
+   "minutes": 90
+  },
+  {
+   "id": "z9lw5dbr",
+   "courseId": "pu8w4q3w",
+   "date": "2026-11-23",
+   "minutes": 120
+  },
+  {
+   "id": "74bxr8bw",
+   "courseId": "wd3i84oy",
+   "date": "2026-11-23",
+   "minutes": 50
+  }
+ ]
+}
