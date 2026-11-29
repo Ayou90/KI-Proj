@@ -13,7 +13,7 @@
       <p id="today-label" class="muted"></p>
     </div>
     <div class="topbar-actions">
-      <button class="btn ghost sync" id="btn-sync" hidden>☁ Anmelden</button>
+      <button class="btn ghost sync" id="btn-sync" hidden>☁ Team verbinden</button>
       <button class="btn ghost" id="btn-export" title="Daten als JSON sichern">Export</button>
       <label class="btn ghost" title="Daten aus JSON laden">Import<input type="file" id="file-import" accept="application/json" hidden></label>
       <button class="btn ghost" id="btn-theme" title="Hell/Dunkel umschalten">◐</button>
@@ -145,29 +145,29 @@
 
   <dialog id="sync-dialog" aria-labelledby="sync-title">
     <div class="row between">
-      <h2 id="sync-title">Synchronisierung</h2>
+      <h2 id="sync-title">Team-Synchronisierung</h2>
       <button class="icon-btn" id="sync-close" aria-label="Schließen">✕</button>
     </div>
-    <div id="sync-logged-out" class="stack">
-      <p class="muted small">Melde dich mit deinem Firmenkonto an. Deine Daten werden dann in deinem OneDrive gespeichert und sind auf allen Geräten gleich.</p>
-      <p class="small err" id="sync-file-hint" hidden>Die Anmeldung funktioniert nicht, wenn die Datei direkt geöffnet wird. Starte die lokale Version über einen kleinen Webserver (siehe README) oder nutze die Online-Version.</p>
+    <form id="sync-logged-out" class="stack">
+      <p class="muted small">Verbinde dich mit GitHub, um die gemeinsamen Team-Daten zu sehen und zu bearbeiten. Du brauchst dafür einmalig einen <strong>Personal Access Token</strong> mit Schreibrecht auf <strong id="sync-repo"></strong> (Anleitung in der README).</p>
+      <input type="password" id="sync-token" placeholder="GitHub-Token (github_pat_… oder ghp_…)" autocomplete="off" required>
       <div class="row">
-        <button class="btn primary" id="sync-signin">Mit Microsoft anmelden</button>
+        <button class="btn primary" id="sync-signin">Verbinden</button>
+        <a class="small" id="sync-token-link" target="_blank" rel="noopener" href="https://github.com/settings/personal-access-tokens/new">Token erstellen ↗</a>
       </div>
-    </div>
+    </form>
     <div id="sync-logged-in" class="stack" hidden>
-      <p>Angemeldet als <strong id="sync-user"></strong></p>
-      <p class="muted small">Änderungen werden automatisch in deinem OneDrive (Ordner „Apps/Studienplaner“) gespeichert. Andere Geräte übernehmen sie, sobald du dort die Seite öffnest oder zum Tab zurückkehrst.</p>
+      <p>Verbunden als <strong id="sync-user"></strong></p>
+      <p class="muted small">Alle Änderungen werden automatisch mit dem Team geteilt. Änderungen der anderen erscheinen spätestens nach 20 Sekunden. <span id="sync-last"></span></p>
       <div class="row">
         <button class="btn primary" id="sync-now">Jetzt synchronisieren</button>
-        <button class="btn" id="sync-signout">Abmelden</button>
+        <button class="btn" id="sync-signout">Trennen</button>
       </div>
     </div>
     <p id="sync-msg" class="small"></p>
   </dialog>
 
   <script src="config.js"></script>
-  <script src="vendor/msal-browser.min.js"></script>
   <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>

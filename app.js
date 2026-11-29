@@ -112,7 +112,28 @@ function normalize(d) {
     goalHours: Number(d.goalHours) > 0 ? Number(d.goalHours) : 15,
     theme: d.theme ?? null,
     updatedAt: Number(d.updatedAt) || 0,
+    goalU: Number(d.goalU) || 0,
+    deleted: d.deleted && typeof d.deleted === 'object' ? d.deleted : {},
   };
+}
+
+/* Für die Team-Synchronisierung: Jeder geänderte Eintrag bekommt einen Zeitstempel (u),
+   gelöschte Einträge werden in "deleted" vermerkt. So lassen sich gleichzeitige
+   Änderungen mehrerer Personen zusammenführen. */
+const COLLECTIONS = ['courses', 'tasks', 'slots', 'exams', 'focus'];
+const snapshot = (d) => JSON.parse(JSON.stringify(d));
+function stampChanges(before, after) {
+  const now = Date.now();
+  for (const k of COLLECTIONS) {
+    const old = new Map(before[k].map((x) => [x.id, JSON.stringify(x)]));
+    const ids = new Set();
+    for (const item of after[k]) {
+      ids.add(item.id);
+      if (old.get(item.id) !== JSON.stringify(item)) item.u = now;
+    }
+    for (const id of old.keys()) if (!ids.has(id)) after.deleted[id] = now;
+  }
+  if (before.goalHours !== after.goalHours) after.goalU = now;
 }
 // Nur lokal speichern (ohne Änderungszeitpunkt zu setzen)
 function persist() {
@@ -131,7 +152,7 @@ let taskFilter = 'open';
 const course = (id) => state.courses.find((c) => c.id === id) || { name: 'Ohne Kurs', color: '#9aa1ad' };
 const dot = (c) => el('span', { class: 'dot', style: { background: c.color } });
 
-function update(fn) { fn(state); save(); render(); }
+function update(fn) { const before = snapshot(state); fn(state); stampChanges(before, state); save(); render(); }
 
 /* ---------- Rendering ---------- */
 function render() {
@@ -548,7 +569,11 @@ $('#file-import').addEventListener('change', async (e) => {
   try {
     const data = normalize(JSON.parse(await file.text()));
     if (!confirm('Aktuelle Daten durch die importierten ersetzen?')) return;
+    const before = snapshot(state);
+    data.theme = state.theme;
+    data.deleted = { ...state.deleted, ...data.deleted };
     state = data;
+    stampChanges(before, state);
     save(); applyTheme(); render();
   } catch (err) {
     alert('Die Datei konnte nicht gelesen werden.');

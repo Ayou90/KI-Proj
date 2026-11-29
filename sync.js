@@ -1,30 +1,37 @@
 'use strict';
 /*
- * Synchronisierung über Microsoft 365: Anmeldung mit dem Firmenkonto (MSAL),
- * Speicherung als JSON-Datei im eigenen OneDrive (Microsoft Graph).
- * Ohne Eintrag in config.js bleibt alles wie bisher (nur lokale Speicherung).
- * Nutzt aus app.js: state, normalize, persist, applyTheme, render, $.
+ * Team-Synchronisierung über GitHub.
+ * Die gemeinsamen Daten liegen als JSON-Datei in einem Repository (eigener Branch).
+ * Jede Person verbindet sich mit einem eigenen GitHub-Token. Gleichzeitige Änderungen
+ * werden eintragsweise zusammengeführt: Pro Eintrag gewinnt die neueste Änderung,
+ * Löschungen werden über "deleted" weitergegeben.
+ * Nutzt aus app.js: state, normalize, persist, render, snapshot, $, COLLECTIONS.
  */
 (function () {
   const cfg = window.PLANNER_CONFIG || {};
-  const SYNCED_USER_KEY = 'studienplaner-sync-user';
-  const SCOPES = ['Files.ReadWrite'];
-  const FILE_URL = 'https://graph.microsoft.com/v1.0/me/drive/root:/Apps/Studienplaner/studienplaner.json';
+  const API = (cfg.githubApi || 'https://api.github.com').replace(/\/$/, '');
+  const OWNER = cfg.githubOwner;
+  const REPO = cfg.githubRepo;
+  const BRANCH = cfg.dataBranch || 'planner-data';
+  const PATH = cfg.dataPath || 'team-daten.json';
+  const TARGET = `${OWNER}/${REPO}/${BRANCH}/${PATH}`;
+  const TOKEN_KEY = 'studienplaner-gh-token';
+  const TARGET_KEY = 'studienplaner-sync-target';
+  const POLL_MS = 20000;
+  const TOMBSTONE_DAYS = 90;
 
   const s = {
-    msal: null, account: null, ready: false,
-    pushTimer: null, pulling: false, pushing: false,
-    etag: null, remoteTs: 0, // zuletzt bekannter Stand der Datei in OneDrive
+    token: null, login: null,
+    busy: false, again: false, timer: null,
+    etag: null, sha: null, remote: null, // zuletzt bekannter Stand auf GitHub
+    lastSync: null,
   };
 
-  const enabled = () => Boolean(cfg.msClientId && cfg.msTenantId && window.msal);
-  const isFile = () => location.protocol === 'file:';
-  const redirectUri = () => location.origin + location.pathname.replace(/index\.html$/, '');
-
-  function readSyncedUser() { try { return localStorage.getItem(SYNCED_USER_KEY); } catch (e) { return null; } }
-  function writeSyncedUser(id) {
-    try { id ? localStorage.setItem(SYNCED_USER_KEY, id) : localStorage.removeItem(SYNCED_USER_KEY); } catch (e) { /* ignorieren */ }
-  }
+  const enabled = () => Boolean(OWNER && REPO);
+  const ls = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) { /* ignorieren */ } },
+  };
 
   /* ---------- Anzeige ---------- */
   let statusText = '';
@@ -35,15 +42,16 @@
     const btn = $('#btn-sync');
     if (!enabled()) { btn.hidden = true; return; }
     btn.hidden = false;
-    btn.className = `btn ghost sync ${s.account ? statusKind : ''}`;
-    btn.textContent = s.account ? `☁ ${statusText || 'Synchronisiert'}` : '☁ Anmelden';
-    btn.title = s.account ? `Angemeldet als ${s.account.username}` : 'Mit dem Firmenkonto anmelden, um zwischen Geräten zu synchronisieren';
-
-    $('#sync-logged-out').hidden = Boolean(s.account);
-    $('#sync-logged-in').hidden = !s.account;
-    $('#sync-file-hint').hidden = !isFile();
-    $('#sync-signin').disabled = isFile() || !s.ready;
-    if (s.account) $('#sync-user').textContent = s.account.name ? `${s.account.name} (${s.account.username})` : s.account.username;
+    btn.className = `btn ghost sync ${s.login ? statusKind : ''}`;
+    btn.textContent = s.login ? `☁ ${statusText || 'Team synchron'}` : '☁ Team verbinden';
+    btn.title = s.login ? `Verbunden als @${s.login} mit ${OWNER}/${REPO}` : 'Mit den gemeinsamen Team-Daten verbinden';
+    $('#sync-logged-out').hidden = Boolean(s.login);
+    $('#sync-logged-in').hidden = !s.login;
+    $('#sync-repo').textContent = `${OWNER}/${REPO}`;
+    if (s.login) $('#sync-user').textContent = `@${s.login}`;
+    $('#sync-last').textContent = s.lastSync
+      ? `Zuletzt abgeglichen: ${s.lastSync.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}.`
+      : '';
   }
 
   function dialogMsg(text, kind = '') {
@@ -52,153 +60,230 @@
     m.className = `small ${kind}`;
   }
 
-  /* ---------- Microsoft Graph ---------- */
-  async function accessToken() {
-    try {
-      const r = await s.msal.acquireTokenSilent({ scopes: SCOPES, account: s.account });
-      return r.accessToken;
-    } catch (e) {
-      if (e instanceof window.msal.InteractionRequiredAuthError) {
-        // Sitzung abgelaufen: erneut anmelden (Seite wird kurz zu Microsoft umgeleitet)
-        await s.msal.acquireTokenRedirect({ scopes: SCOPES, account: s.account });
-      }
-      throw e;
-    }
-  }
+  /* ---------- GitHub-API ---------- */
+  class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
-  async function graph(url, opts = {}) {
-    const token = await accessToken();
-    return fetch(url, { ...opts, headers: { Authorization: `Bearer ${token}`, ...(opts.headers || {}) } });
-  }
-
-  // Liefert { exists, changed, data, ts }. Lädt den Inhalt nur, wenn sich die Datei geändert hat.
-  async function remoteLoad() {
-    const meta = await graph(FILE_URL);
-    if (meta.status === 404) return { exists: false };
-    if (!meta.ok) throw new Error(`OneDrive antwortet mit ${meta.status}`);
-    const item = await meta.json();
-    if (item.eTag && item.eTag === s.etag) return { exists: true, changed: false, ts: s.remoteTs };
-    const res = await fetch(item['@microsoft.graph.downloadUrl']);
-    if (!res.ok) throw new Error(`Download fehlgeschlagen (${res.status})`);
-    const data = await res.json();
-    s.etag = item.eTag;
-    s.remoteTs = Number(data && data.updatedAt) || 0;
-    return { exists: true, changed: true, data, ts: s.remoteTs };
-  }
-
-  async function remoteSave(data) {
-    const res = await graph(`${FILE_URL}:/content`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+  async function gh(path, opts = {}) {
+    const res = await fetch(API + path, {
+      ...opts,
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${s.token}`,
+        'X-GitHub-Api-Version': '2022-11-28',
+        ...(opts.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(opts.headers || {}),
+      },
     });
-    if (!res.ok) throw new Error(`Speichern fehlgeschlagen (${res.status})`);
-    const item = await res.json();
-    s.etag = item.eTag;
-    s.remoteTs = data.updatedAt;
+    return res;
   }
 
-  /* ---------- Daten abgleichen ---------- */
-  function applyRemote(data) {
-    const theme = state.theme; // Design bleibt pro Gerät
-    state = normalize(data);
-    state.theme = theme;
+  async function ghJson(path, opts) {
+    const res = await gh(path, opts);
+    if (!res.ok) throw new HttpError(res.status, `GitHub antwortet mit ${res.status}`);
+    return res.json();
+  }
+
+  function b64encode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    const bin = atob(b64.replace(/\s/g, ''));
+    return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  }
+
+  const contentsPath = () => `/repos/${OWNER}/${REPO}/contents/${PATH.split('/').map(encodeURIComponent).join('/')}`;
+
+  // Liefert die Team-Daten auf GitHub oder null, wenn es sie noch nicht gibt.
+  async function fetchRemote() {
+    const res = await gh(`${contentsPath()}?ref=${encodeURIComponent(BRANCH)}`, {
+      headers: s.etag ? { 'If-None-Match': s.etag } : {},
+    });
+    if (res.status === 304) return s.remote; // unverändert (zählt nicht gegen das API-Limit)
+    if (res.status === 404) { s.etag = null; s.sha = null; s.remote = null; return null; }
+    if (!res.ok) throw new HttpError(res.status, `GitHub antwortet mit ${res.status}`);
+    const item = await res.json();
+    s.etag = res.headers.get('ETag');
+    s.sha = item.sha;
+    s.remote = normalize(JSON.parse(b64decode(item.content || '')));
+    return s.remote;
+  }
+
+  async function ensureBranch() {
+    const repo = await ghJson(`/repos/${OWNER}/${REPO}`);
+    try {
+      await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(BRANCH)}`);
+      return; // existiert schon
+    } catch (e) { if (e.status !== 404) throw e; }
+    const base = await ghJson(`/repos/${OWNER}/${REPO}/git/ref/heads/${encodeURIComponent(repo.default_branch)}`);
+    await ghJson(`/repos/${OWNER}/${REPO}/git/refs`, {
+      method: 'POST',
+      body: JSON.stringify({ ref: `refs/heads/${BRANCH}`, sha: base.object.sha }),
+    });
+  }
+
+  // Schreibt die Daten. Gibt false zurück, wenn inzwischen jemand anderes gespeichert hat.
+  async function writeRemote(data) {
+    const body = {
+      message: `Planer: Änderungen von @${s.login}`,
+      content: b64encode(JSON.stringify(shared(data), null, 1)),
+      branch: BRANCH,
+      ...(s.sha ? { sha: s.sha } : {}),
+    };
+    let res = await gh(contentsPath(), { method: 'PUT', body: JSON.stringify(body) });
+    if (res.status === 404 && !s.sha) { // Branch fehlt noch
+      await ensureBranch();
+      res = await gh(contentsPath(), { method: 'PUT', body: JSON.stringify(body) });
+    }
+    if (res.status === 409 || res.status === 422) return false; // Konflikt: neu laden und zusammenführen
+    if (!res.ok) throw new HttpError(res.status, `Speichern fehlgeschlagen (${res.status})`);
+    const out = await res.json();
+    s.sha = out.content.sha;
+    s.etag = null;
+    s.remote = normalize(snapshot(shared(data))); // Kopie, damit spätere lokale Änderungen sie nicht mitverändern
+    return true;
+  }
+
+  /* ---------- Zusammenführen ---------- */
+  // Nur diese Felder werden geteilt (Design und lokale Zeitstempel bleiben pro Gerät)
+  function shared(d) {
+    const out = { goalHours: d.goalHours, goalU: d.goalU || 0, deleted: d.deleted || {} };
+    for (const k of COLLECTIONS) out[k] = d[k];
+    return out;
+  }
+
+  // Reihenfolge-unabhängige Darstellung zum Vergleichen
+  function canonical(d) {
+    const sh = shared(d);
+    const out = { goalHours: sh.goalHours, goalU: sh.goalU, deleted: Object.keys(sh.deleted).sort().map((k) => [k, sh.deleted[k]]) };
+    for (const k of COLLECTIONS) out[k] = sh[k].slice().sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return JSON.stringify(out);
+  }
+
+  function merge(local, remote) {
+    const out = { ...local };
+    const deleted = { ...(local.deleted || {}) };
+    for (const [id, t] of Object.entries(remote.deleted || {})) deleted[id] = Math.max(deleted[id] || 0, t);
+    // Alte Lösch-Vermerke aufräumen
+    const cutoff = Date.now() - TOMBSTONE_DAYS * 86400000;
+    for (const id of Object.keys(deleted)) if (deleted[id] < cutoff) delete deleted[id];
+
+    for (const k of COLLECTIONS) {
+      const map = new Map();
+      for (const item of [...local[k], ...remote[k]]) {
+        const cur = map.get(item.id);
+        if (!cur || (item.u || 0) > (cur.u || 0)) map.set(item.id, item);
+      }
+      out[k] = [...map.values()].filter((item) => !(deleted[item.id] >= (item.u || 0)));
+    }
+    if ((remote.goalU || 0) > (local.goalU || 0)) { out.goalHours = remote.goalHours; out.goalU = remote.goalU; }
+    out.deleted = deleted;
+    return out;
+  }
+
+  function applyLocal(data) {
+    const theme = state.theme;
+    const touched = state.updatedAt;
+    state = normalize({ ...snapshot(data), theme, updatedAt: touched || Date.now() });
     persist();
-    applyTheme();
     render();
   }
 
-  async function push() {
-    if (!s.account) return;
-    s.pushing = true;
-    setStatus('Speichert …', 'busy');
+  /* ---------- Abgleich ---------- */
+  async function syncNow() {
+    if (!s.login) return;
+    if (s.busy) { s.again = true; return; }
+    s.busy = true;
+    setStatus('Gleicht ab …', 'busy');
     try {
-      await remoteSave(state);
-      writeSyncedUser(s.account.homeAccountId);
-      setStatus('Synchronisiert', 'ok');
-    } catch (e) {
-      console.warn('Sync (speichern) fehlgeschlagen:', e);
-      setStatus('Offline – nur lokal', 'err');
-    } finally {
-      s.pushing = false;
-    }
-  }
+      for (let attempt = 0; attempt < 4; attempt++) {
+        let remote = await fetchRemote();
 
-  async function pull() {
-    // Nicht abrufen, solange eigene Änderungen noch hochgeladen werden
-    if (!s.account || s.pulling || s.pushing || s.pushTimer) return;
-    s.pulling = true;
-    let needPush = false;
-    try {
-      const remote = await remoteLoad();
-      const firstTimeHere = readSyncedUser() !== s.account.homeAccountId;
-
-      if (!remote.exists) {
-        needPush = true; // Noch nichts in OneDrive: Daten dieses Geräts hochladen
-      } else if (firstTimeHere) {
-        // Erstes Anmelden auf diesem Gerät: OneDrive gewinnt – außer man will die lokalen Daten behalten
-        const hasLocalWork = state.updatedAt > 0;
-        const takeRemote = !hasLocalWork || confirm(
-          'In deinem OneDrive sind bereits Planer-Daten gespeichert.\n\n' +
-          'OK = Daten aus OneDrive laden (empfohlen)\n' +
-          'Abbrechen = Daten von diesem Gerät hochladen und die OneDrive-Daten ersetzen');
-        if (takeRemote) {
-          const data = remote.changed ? remote.data : (await forceLoad());
-          applyRemote(data);
-          writeSyncedUser(s.account.homeAccountId);
-          setStatus('Synchronisiert', 'ok');
-        } else {
-          needPush = true;
+        // Erstes Verbinden auf diesem Gerät
+        if (ls.get(TARGET_KEY) !== TARGET) {
+          const untouched = !(state.updatedAt > 0);
+          if (remote) {
+            const keepLocal = !untouched && confirm(
+              'Es gibt bereits gemeinsame Team-Daten.\n\n' +
+              'OK = deine bisherigen Einträge von diesem Gerät zusätzlich ins Team übernehmen\n' +
+              'Abbrechen = nur die Team-Daten anzeigen (deine lokalen Einträge werden verworfen)');
+            if (!keepLocal) applyLocal(remote);
+          } else if (untouched && !confirm('Die Team-Daten sind noch leer.\n\nOK = mit den Beispieldaten starten\nAbbrechen = leer starten')) {
+            applyLocal(normalize({ goalHours: state.goalHours }));
+          }
+          ls.set(TARGET_KEY, TARGET);
         }
-      } else if (remote.ts > state.updatedAt) {
-        applyRemote(remote.changed ? remote.data : await forceLoad());
-        setStatus('Synchronisiert', 'ok');
-      } else if (remote.ts < state.updatedAt) {
-        needPush = true; // Lokal gibt es neuere Änderungen (z. B. offline gemacht)
-      } else {
-        setStatus('Synchronisiert', 'ok');
-      }
-    } catch (e) {
-      console.warn('Sync (abrufen) fehlgeschlagen:', e);
-      setStatus('Offline – nur lokal', 'err');
-    } finally {
-      s.pulling = false;
-    }
-    if (needPush) await push();
-  }
 
-  async function forceLoad() {
-    s.etag = null;
-    const r = await remoteLoad();
-    return r.data;
+        const merged = remote ? merge(state, remote) : state;
+        if (canonical(merged) !== canonical(state)) applyLocal(merged);
+        if (remote && canonical(merged) === canonical(remote)) break; // alles gleich
+
+        if (await writeRemote(state)) break;
+        s.etag = null; // Konflikt: jemand war schneller – neu laden und erneut zusammenführen
+      }
+      s.lastSync = new Date();
+      setStatus('Team synchron', 'ok');
+    } catch (e) {
+      console.warn('Team-Sync fehlgeschlagen:', e);
+      if (e.status === 401) { setStatus('Token ungültig', 'err'); }
+      else if (e.status === 403 || e.status === 404) { setStatus('Kein Zugriff', 'err'); }
+      else setStatus('Offline – nur lokal', 'err');
+    } finally {
+      s.busy = false;
+    }
+    if (s.again) { s.again = false; syncNow(); }
   }
 
   function schedulePush() {
-    if (!s.account) return;
-    clearTimeout(s.pushTimer);
+    if (!s.login) return;
+    clearTimeout(s.timer);
     setStatus('Speichert …', 'busy');
-    s.pushTimer = setTimeout(() => { s.pushTimer = null; push(); }, 1000);
+    s.timer = setTimeout(() => { s.timer = null; syncNow(); }, 1500);
   }
 
-  /* ---------- Anmeldung ---------- */
-  async function signIn() {
-    dialogMsg('Weiterleitung zu Microsoft …');
+  /* ---------- Verbinden / Trennen ---------- */
+  async function connect(token) {
+    s.token = token;
+    const user = await ghJson('/user');
+    let repo;
     try {
-      await s.msal.loginRedirect({ scopes: SCOPES, prompt: 'select_account' });
+      repo = await ghJson(`/repos/${OWNER}/${REPO}`);
     } catch (e) {
-      dialogMsg(`Anmeldung nicht möglich: ${e.message}`, 'err');
+      throw new Error(`Kein Zugriff auf ${OWNER}/${REPO}. Hat der Token Zugriff auf dieses Repository?`);
+    }
+    if (repo.permissions && !repo.permissions.push) {
+      throw new Error(`Du hast keine Schreibrechte auf ${OWNER}/${REPO}. Bitte lass dich als Mitarbeiter:in hinzufügen.`);
+    }
+    s.login = user.login;
+  }
+
+  async function signIn(e) {
+    e.preventDefault();
+    const token = $('#sync-token').value.trim();
+    if (!token) { dialogMsg('Bitte einen Token einfügen.', 'err'); return; }
+    dialogMsg('Prüfe Zugang …');
+    try {
+      await connect(token);
+      ls.set(TOKEN_KEY, token);
+      $('#sync-token').value = '';
+      dialogMsg('');
+      $('#sync-dialog').close();
+      updateUI();
+      syncNow();
+    } catch (err) {
+      s.token = null; s.login = null;
+      dialogMsg(err.status === 401 ? 'Der Token ist ungültig oder abgelaufen.' : err.message, 'err');
     }
   }
 
-  async function signOut() {
-    const account = s.account;
-    writeSyncedUser(null);
-    s.account = null;
-    s.etag = null;
-    updateUI();
+  function signOut() {
+    ls.set(TOKEN_KEY, null);
+    s.token = null; s.login = null; s.etag = null; s.sha = null; s.remote = null;
     $('#sync-dialog').close();
-    // Meldet nur in dieser App ab, die lokalen Daten bleiben erhalten
-    await s.msal.logoutRedirect({ account, postLogoutRedirectUri: redirectUri() });
+    setStatus('');
   }
 
   /* ---------- Start ---------- */
@@ -206,44 +291,30 @@
     updateUI();
     if (!enabled()) return;
 
-    $('#btn-sync').addEventListener('click', () => { dialogMsg(''); $('#sync-dialog').showModal(); });
+    $('#btn-sync').addEventListener('click', () => { dialogMsg(''); updateUI(); $('#sync-dialog').showModal(); });
     $('#sync-close').addEventListener('click', () => $('#sync-dialog').close());
-    $('#sync-signin').addEventListener('click', signIn);
+    $('#sync-logged-out').addEventListener('submit', signIn);
     $('#sync-signout').addEventListener('click', signOut);
-    $('#sync-now').addEventListener('click', async () => { await pull(); $('#sync-dialog').close(); });
+    $('#sync-now').addEventListener('click', async () => { await syncNow(); updateUI(); });
 
-    if (isFile()) return; // Microsoft-Anmeldung braucht http(s)
-
-    try {
-      s.msal = new window.msal.PublicClientApplication({
-        auth: {
-          clientId: cfg.msClientId,
-          authority: `https://login.microsoftonline.com/${cfg.msTenantId}`,
-          redirectUri: redirectUri(),
-          postLogoutRedirectUri: redirectUri(),
-        },
-        cache: { cacheLocation: 'localStorage' },
-      });
-      await s.msal.initialize();
-      const result = await s.msal.handleRedirectPromise();
-      if (result && result.account) s.msal.setActiveAccount(result.account);
-      s.account = s.msal.getActiveAccount() || s.msal.getAllAccounts()[0] || null;
-      if (s.account) s.msal.setActiveAccount(s.account);
-      s.ready = true;
-    } catch (e) {
-      console.warn('Microsoft-Anmeldung fehlgeschlagen:', e);
-      s.ready = true;
-      setStatus('Anmeldefehler', 'err');
-      dialogMsg(`Anmeldung fehlgeschlagen: ${e.errorMessage || e.message}`, 'err');
+    const saved = ls.get(TOKEN_KEY);
+    if (saved) {
+      try {
+        await connect(saved);
+        updateUI();
+        syncNow();
+      } catch (e) {
+        s.token = null; s.login = null;
+        setStatus('');
+        if (e.status === 401) ls.set(TOKEN_KEY, null);
+        console.warn('Gespeicherter Token funktioniert nicht:', e);
+      }
     }
-    updateUI();
-    if (s.account) pull();
 
-    // Beim Zurückkehren zum Tab und regelmäßig nach Änderungen von anderen Geräten schauen
-    window.addEventListener('focus', () => pull());
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); });
-    setInterval(() => { if (!document.hidden) pull(); }, 30000);
+    window.addEventListener('focus', () => syncNow());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
+    setInterval(() => { if (!document.hidden && !s.timer) syncNow(); }, POLL_MS);
   }
 
-  window.Sync = { init, schedulePush, pull };
+  window.Sync = { init, schedulePush, pull: syncNow, _merge: merge };
 })();

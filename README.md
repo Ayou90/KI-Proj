@@ -13,7 +13,7 @@ Ein Dashboard für Planung und Zeitorganisation im Studium. Es läuft komplett i
 - **Stundenplan:** Wochenansicht Mo–Sa mit Markierung der aktuellen Uhrzeit
 - **Kurse:** mit eigenen Farben
 - Hell- und Dunkelmodus, Export und Import als JSON
-- Optional: Synchronisierung zwischen Geräten über Microsoft 365 (OneDrive)
+- Team-Modus: mehrere Personen arbeiten gleichzeitig mit denselben Daten (über GitHub)
 
 ## Starten
 
@@ -21,43 +21,43 @@ Ein Dashboard für Planung und Zeitorganisation im Studium. Es läuft komplett i
 
 Ohne weitere Einrichtung werden alle Daten nur im `localStorage` deines Browsers gespeichert.
 
-## Synchronisierung über Microsoft 365 (optional)
+## Team-Modus: gemeinsame Daten über GitHub
 
-Mit einer kleinen Einrichtung durch die IT melden sich alle mit ihrem Firmenkonto an. Die Daten jeder Person liegen dann in **ihrem eigenen OneDrive** (Datei `Apps/Studienplaner/studienplaner.json`) und sind auf allen Geräten gleich. Es werden keine Daten an Dritte gesendet: Der Browser spricht direkt mit Microsoft 365.
+Mehrere Kolleg:innen können gleichzeitig mit denselben Daten arbeiten. Die Daten liegen als Datei `team-daten.json` auf dem Branch `planner-data` in diesem Repository. Es wird kein zusätzlicher Server und kein weiterer Dienst gebraucht.
 
-Änderungen werden automatisch hochgeladen. Andere Geräte holen sie beim Öffnen der Seite, beim Zurückkehren zum Tab und alle 30 Sekunden.
+- Änderungen werden automatisch gespeichert und erscheinen bei den anderen spätestens nach 20 Sekunden.
+- Ändern zwei Personen gleichzeitig etwas, werden die Änderungen **zusammengeführt**: Pro Eintrag gewinnt die neueste Änderung, nichts wird überschrieben.
+- Jede Änderung ist ein Commit auf dem Branch `planner-data`, also nachvollziehbar und wiederherstellbar.
+- Das Design (hell/dunkel) bleibt pro Gerät.
 
-### Einrichtung durch die IT
+> **Wichtig:** Wer das Repository lesen kann, kann auch die Team-Daten lesen. Für Firmendaten muss das Repository **privat oder intern** sein (z. B. in der Organisation eures Unternehmens), nicht öffentlich.
 
-1. Im [Microsoft Entra Admin Center](https://entra.microsoft.com) unter **Identität → Anwendungen → App-Registrierungen** auf **Neue Registrierung** klicken.
-   - Name: z. B. `Studienplaner`
-   - Unterstützte Kontotypen: **Nur Konten in diesem Organisationsverzeichnis**
-   - Umleitungs-URI: Plattform **Single-Page-Anwendung (SPA)**, Adresse der gehosteten Seite, z. B. `https://planer.firma.de/`
-2. Unter **Authentifizierung** weitere Umleitungs-URIs ergänzen, falls nötig, z. B. `http://localhost:8080/` für die lokale Version.
-3. Unter **API-Berechtigungen**: **Microsoft Graph → Delegierte Berechtigungen → `Files.ReadWrite`** hinzufügen. Falls Benutzer in eurem Mandanten keine Zustimmung geben dürfen: **Administratorzustimmung erteilen**.
-4. Auf der **Übersicht** der App die **Anwendungs-ID (Client)** und die **Verzeichnis-ID (Mandant)** kopieren und in `config.js` eintragen.
+### Einrichtung (einmalig)
 
-Es wird kein Client-Secret benötigt. Die beiden IDs sind nicht geheim.
+1. Das Repository in die GitHub-Organisation des Unternehmens verschieben (**Settings → General → Danger Zone → Transfer**) und auf **Internal** oder **Private** stellen.
+2. In `config.js` `githubOwner` und `githubRepo` auf die neue Adresse anpassen.
+3. Allen Kolleg:innen **Schreibrechte** auf das Repository geben (**Settings → Collaborators and teams**).
+4. Für die Seite **GitHub Pages** aktivieren (**Settings → Pages**). Bei Repositories in einer Organisation mit GitHub Enterprise kann die Sichtbarkeit der Seite auf Mitglieder der Organisation beschränkt werden.
 
-### Hosting
+### Für jede Person: Token erstellen und verbinden
 
-Die Seite besteht nur aus statischen Dateien und kann überall gehostet werden, wo HTTPS verfügbar ist, z. B. auf einem internen Webserver oder mit Azure Static Web Apps. Die Adresse muss als Umleitungs-URI in der App-Registrierung eingetragen sein.
+1. Auf GitHub: **Profilbild → Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token** ([direkter Link](https://github.com/settings/personal-access-tokens/new)).
+   - **Resource owner:** die Organisation bzw. der Besitzer des Repositorys
+   - **Repository access:** *Only select repositories* → dieses Repository
+   - **Permissions → Repository permissions → Contents:** *Read and write*
+   - Ablaufdatum nach Wunsch
+2. Token kopieren, im Dashboard auf **☁ Team verbinden** klicken, einfügen und auf **Verbinden** klicken.
 
-### Lokale Version mit Anmeldung
+Der Token wird nur im eigenen Browser gespeichert. Auf gemeinsam genutzten Rechnern nach der Arbeit auf **Trennen** klicken.
 
-Die Microsoft-Anmeldung funktioniert nicht, wenn `index.html` per Doppelklick geöffnet wird. Starte stattdessen im Projektordner einen kleinen Webserver:
+Falls die Organisation Fine-grained Tokens erst freigeben muss, erscheint der Token als „pending“ und muss von einem Owner der Organisation genehmigt werden. Alternativ geht ein klassischer Token mit dem Scope `repo` (bei SSO zusätzlich **Configure SSO → Authorize**).
 
-```bash
-python -m http.server 8080
-```
-
-Dann `http://localhost:8080/` im Browser öffnen. Diese Adresse muss als Umleitungs-URI eingetragen sein (siehe oben).
+Der Team-Modus funktioniert sowohl in der gehosteten Version als auch mit einer lokalen Kopie (`index.html` per Doppelklick öffnen).
 
 ## Dateien
 
 - `index.html` – Aufbau der Seite
 - `style.css` – Gestaltung (responsiv, hell/dunkel)
 - `app.js` – Logik und lokale Datenspeicherung
-- `sync.js` – Anmeldung mit Microsoft und Speicherung in OneDrive
-- `config.js` – IDs der App-Registrierung (leer = nur lokal)
-- `vendor/msal-browser.min.js` – Microsoft-Anmeldebibliothek (MSAL.js 4.30.0, MIT-Lizenz)
+- `sync.js` – Team-Synchronisierung über die GitHub-API
+- `config.js` – welches Repository die Team-Daten speichert (`githubOwner` leer = nur lokal)
