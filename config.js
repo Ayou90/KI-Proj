@@ -1,10 +1,9 @@
-// Zugangsdaten für die Cloud-Synchronisierung (Supabase).
+// Einstellungen für die Synchronisierung über Microsoft 365 (OneDrive).
 // Leer lassen = Daten werden nur lokal im Browser gespeichert.
 //
-// Beides findest du in Supabase unter: Project Settings → API Keys / Data API.
-// Der "anon"/"publishable" Key ist öffentlich gedacht und darf im Code stehen –
-// geschützt werden die Daten durch die Regeln in supabase-setup.sql.
+// Beide Werte stammen aus der App-Registrierung in Microsoft Entra ID
+// (siehe README, Abschnitt "Einrichtung durch die IT"). Sie sind nicht geheim.
 window.PLANNER_CONFIG = {
-  supabaseUrl: '',      // z. B. 'https://abcdefgh.supabase.co'
-  supabaseAnonKey: '',  // z. B. 'sb_publishable_...' oder 'eyJhbGciOi...'
+  msClientId: '', // "Anwendungs-ID (Client)", z. B. '1a2b3c4d-....'
+  msTenantId: '', // "Verzeichnis-ID (Mandant)", z. B. '9f8e7d6c-....'
 };
