@@ -13,6 +13,7 @@
       <p id="today-label" class="muted"></p>
     </div>
     <div class="topbar-actions">
+      <button class="btn ghost sync" id="btn-sync" hidden>☁ Anmelden</button>
       <button class="btn ghost" id="btn-export" title="Daten als JSON sichern">Export</button>
       <label class="btn ghost" title="Daten aus JSON laden">Import<input type="file" id="file-import" accept="application/json" hidden></label>
       <button class="btn ghost" id="btn-theme" title="Hell/Dunkel umschalten">◐</button>
@@ -142,6 +143,34 @@
 
   <footer class="muted small">Alle Daten bleiben lokal in deinem Browser. Mit „Export“ kannst du sie sichern.</footer>
 
+  <dialog id="sync-dialog" aria-labelledby="sync-title">
+    <div class="row between">
+      <h2 id="sync-title">Synchronisierung</h2>
+      <button class="icon-btn" id="sync-close" aria-label="Schließen">✕</button>
+    </div>
+    <form id="sync-logged-out" class="stack">
+      <p class="muted small">Melde dich an, damit deine Daten auf allen Geräten gleich sind – online, lokal und auf dem Handy.</p>
+      <input type="email" id="sync-email" placeholder="E-Mail" autocomplete="email" required>
+      <input type="password" id="sync-password" placeholder="Passwort (mind. 6 Zeichen)" autocomplete="current-password" required>
+      <div class="row">
+        <button class="btn primary" id="sync-signin">Anmelden</button>
+        <button class="btn" id="sync-signup">Registrieren</button>
+      </div>
+    </form>
+    <div id="sync-logged-in" class="stack" hidden>
+      <p>Angemeldet als <strong id="sync-user"></strong></p>
+      <p class="muted small">Änderungen werden automatisch gespeichert. Andere Geräte übernehmen sie, sobald du dort die Seite öffnest oder zum Tab zurückkehrst.</p>
+      <div class="row">
+        <button class="btn primary" id="sync-now">Jetzt synchronisieren</button>
+        <button class="btn" id="sync-signout">Abmelden</button>
+      </div>
+    </div>
+    <p id="sync-msg" class="small"></p>
+  </dialog>
+
+  <script src="config.js"></script>
+  <script src="vendor/supabase.js"></script>
+  <script src="sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

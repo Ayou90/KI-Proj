@@ -91,6 +91,7 @@ function demoData() {
     ],
     goalHours: 15,
     theme: null,
+    updatedAt: 0, // Beispieldaten gelten als "älter" als alles Gespeicherte
   };
 }
 
@@ -110,10 +111,18 @@ function normalize(d) {
     focus: Array.isArray(d.focus) ? d.focus : [],
     goalHours: Number(d.goalHours) > 0 ? Number(d.goalHours) : 15,
     theme: d.theme ?? null,
+    updatedAt: Number(d.updatedAt) || 0,
   };
 }
-function save() {
+// Nur lokal speichern (ohne Änderungszeitpunkt zu setzen)
+function persist() {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) { /* ignorieren */ }
+}
+// Inhaltliche Änderung: lokal speichern und mit der Cloud synchronisieren
+function save() {
+  state.updatedAt = Date.now();
+  persist();
+  if (window.Sync) Sync.schedulePush();
 }
 
 let state = load();
@@ -522,7 +531,7 @@ function applyTheme() {
 $('#btn-theme').addEventListener('click', () => {
   const dark = state.theme ? state.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
   state.theme = dark ? 'light' : 'dark';
-  save();
+  persist(); // Design ist pro Gerät und wird nicht synchronisiert
   applyTheme();
 });
 
@@ -554,6 +563,7 @@ $('#exam-date').value = toISO(addDays(new Date(), 14));
 applyTheme();
 render();
 drawTimer();
-save();
+persist();
+if (window.Sync) Sync.init();
 // Uhrzeit-abhängige Anzeigen (Jetzt-Linie, laufende Veranstaltung) jede Minute aktualisieren
 setInterval(() => { renderHeader(); renderToday(); renderSchedule(); }, 60000);

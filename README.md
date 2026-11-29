@@ -13,15 +13,31 @@ Ein Dashboard für Planung und Zeitorganisation im Studium. Es läuft komplett i
 - **Stundenplan:** Wochenansicht Mo–Sa mit Markierung der aktuellen Uhrzeit
 - **Kurse:** mit eigenen Farben
 - Hell- und Dunkelmodus, Export und Import als JSON
+- Optional: automatische Synchronisierung zwischen Geräten
 
 ## Starten
 
 `index.html` im Browser öffnen. Beim ersten Start werden Beispieldaten angezeigt, die du löschen oder ersetzen kannst.
 
-Alle Daten werden im `localStorage` deines Browsers gespeichert. Sichere sie regelmäßig mit **Export**.
+Ohne weitere Einrichtung werden alle Daten im `localStorage` deines Browsers gespeichert.
+
+## Synchronisierung zwischen Geräten (optional)
+
+Mit einem kostenlosen [Supabase](https://supabase.com)-Projekt sind die Daten auf allen Geräten gleich (Online-Version, lokale Kopie, Handy):
+
+1. Auf supabase.com ein neues Projekt anlegen.
+2. Im **SQL Editor** den Inhalt von `supabase-setup.sql` ausführen.
+3. Unter **Project Settings → API Keys** die Projekt-URL und den `anon`/`publishable` Key in `config.js` eintragen.
+4. Im Dashboard oben auf **☁ Anmelden** klicken, registrieren und anmelden – auf jedem Gerät mit demselben Konto.
+
+Änderungen werden automatisch hochgeladen. Andere Geräte holen sie beim Öffnen der Seite, beim Zurückkehren zum Tab und alle 30 Sekunden.
 
 ## Dateien
 
 - `index.html` – Aufbau der Seite
 - `style.css` – Gestaltung (responsiv, hell/dunkel)
-- `app.js` – Logik und Datenspeicherung
+- `app.js` – Logik und lokale Datenspeicherung
+- `sync.js` – Cloud-Synchronisierung über Supabase
+- `config.js` – Supabase-Zugangsdaten (leer = nur lokal)
+- `supabase-setup.sql` – Tabelle und Zugriffsregeln für Supabase
+- `vendor/supabase.js` – Supabase-Bibliothek (supabase-js 2.99.3, MIT-Lizenz)

@@ -162,3 +162,21 @@ input[type="color"] { width: 42px; height: 38px; border: none; background: none;
 /* Courses */
 .chips { list-style: none; padding: 0; margin: 0 0 12px; display: flex; flex-wrap: wrap; gap: 8px; }
 .chips li { display: flex; align-items: center; gap: 6px; background: var(--soft); border-radius: 999px; padding: 4px 6px 4px 12px; }
+
+/* Synchronisierung */
+.sync.ok { color: var(--ok); }
+.sync.busy { color: var(--muted); }
+.sync.err { color: var(--danger); }
+dialog {
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text);
+  width: min(420px, calc(100vw - 32px)); padding: 20px; box-shadow: 0 10px 40px rgba(0, 0, 0, .25);
+}
+dialog::backdrop { background: rgba(0, 0, 0, .4); }
+dialog h2 { margin: 0; }
+dialog input[type="email"], dialog input[type="password"] {
+  background: var(--soft); border: 1px solid transparent; border-radius: 9px; padding: 8px 10px; font: inherit; color: inherit;
+}
+#sync-msg.err { color: var(--danger); }
+#sync-msg.ok { color: var(--ok); }
+
+[hidden] { display: none !important; }
